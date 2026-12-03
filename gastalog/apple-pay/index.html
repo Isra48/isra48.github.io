@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GastaLog · Registra tus pagos de Apple Pay automáticamente</title>
+<link rel="icon" href="../icon.png">
+<meta name="description" content="Tutorial paso a paso para que cada pago con Apple Pay se registre solo en GastaLog usando la app Atajos.">
+<style>
+  :root {
+    --bg: #F7F6F3; --card: #FFFFFF; --text: #37352F; --gray: #787774; --line: #E9E7E1;
+    --green: #448361; --orange: #D9730D; --blue: #337EA9; --ink: #2F2E2B;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --t-scene: 420ms; --t-finger: 520ms; --t-state: 300ms;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; padding: 32px 20px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .top { width: 100%; max-width: 860px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; font-size: 14px; }
+  .top a { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); text-decoration: none; }
+  .top img { width: 28px; height: 28px; border-radius: 7px; }
+  .langs button { background: none; border: 1px solid var(--line); color: var(--gray); border-radius: 6px; padding: 3px 9px; font: inherit; cursor: pointer; }
+  .langs button[aria-pressed="true"] { color: var(--text); background: var(--card); }
+  header { text-align: center; max-width: 560px; margin-bottom: 24px; }
+  header h1 { font-size: clamp(22px, 4.5vw, 30px); letter-spacing: -.02em; line-height: 1.15; }
+  header p { color: var(--gray); margin-top: 8px; font-size: 15px; line-height: 1.45; }
+
+  .stage { display: flex; gap: 40px; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%; max-width: 860px; }
+
+  /* Phone */
+  .phone {
+    width: 296px; height: 608px; border-radius: 46px; background: #1d1d1f; padding: 10px; flex: none;
+    box-shadow: 0 30px 60px -24px rgba(55, 53, 47, .35), 0 0 0 1px rgba(0,0,0,.08);
+  }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 37px; overflow: hidden; background: #F2F2F7; }
+  .island { position: absolute; top: 9px; left: 50%; width: 84px; height: 24px; margin-left: -42px; border-radius: 14px; background: #000; z-index: 30; }
+  .scene {
+    position: absolute; inset: 0; padding: 48px 14px 14px; display: flex; flex-direction: column;
+    opacity: 0; transform: translateX(22px); pointer-events: none;
+    transition: opacity var(--t-scene) var(--ease), transform var(--t-scene) var(--ease);
+  }
+  .scene.on { opacity: 1; transform: none; }
+  .scene.past { transform: translateX(-22px); }
+  .nav { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--blue); min-height: 24px; }
+  .nav b { color: var(--text); font-size: 14px; }
+  .big { font-size: 25px; font-weight: 700; letter-spacing: -.02em; margin: 6px 2px 12px; }
+  .group { background: var(--card); border-radius: 13px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 12px; font-size: 14px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row small { display: block; color: var(--gray); font-size: 11.5px; margin-top: 1px; }
+  .row .grow { flex: 1; min-width: 0; }
+  .ic { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 14px; flex: none; }
+  .label { font-size: 11px; color: var(--gray); text-transform: uppercase; letter-spacing: .05em; margin: 14px 12px 6px; }
+  .check { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #C7C7CC; display: grid; place-items: center; color: transparent; font-size: 12px; transition: all var(--t-state) var(--ease); flex: none; }
+  .hl { transition: background var(--t-state) var(--ease), box-shadow var(--t-state) var(--ease); }
+  .show { opacity: 0; transform: translateY(8px); transition: opacity var(--t-state) var(--ease), transform var(--t-state) var(--ease); }
+
+  /* Scene 1: Atajos */
+  .tabbar { margin-top: auto; display: flex; background: rgba(255,255,255,.9); border-radius: 22px; padding: 6px; font-size: 10.5px; color: var(--gray); }
+  .tabbar div { flex: 1; text-align: center; padding: 5px 0; border-radius: 16px; transition: all var(--t-state) var(--ease); }
+  .tabbar i { display: block; font-style: normal; font-size: 16px; }
+  .screen:not([data-s~="auto"]) #tab-short, [data-s~="auto"] #tab-auto { background: #E9E9EE; color: var(--blue); font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .tile { height: 78px; border-radius: 15px; padding: 10px; color: #fff; font-size: 12.5px; font-weight: 600; display: flex; align-items: flex-end; }
+  .pane { position: absolute; inset: 48px 14px 70px; transition: opacity var(--t-state) var(--ease); }
+  #pane-auto { opacity: 0; }
+  [data-s~="auto"] #pane-auto { opacity: 1; }
+  [data-s~="auto"] #pane-short { opacity: 0; }
+  .plus { width: 30px; height: 30px; border-radius: 50%; background: #E9E9EE; display: grid; place-items: center; color: var(--blue); font-size: 20px; line-height: 1; }
+  .empty { text-align: center; color: var(--gray); font-size: 13px; margin-top: 90px; line-height: 1.5; }
+
+  /* Scene 2: trigger + config */
+  #s2 .cfg { position: absolute; inset: 48px 14px 14px; opacity: 0; transform: translateY(14px); transition: all var(--t-scene) var(--ease); background: #F2F2F7; display: flex; flex-direction: column; }
+  [data-s~="cfg"] #s2 .cfg { opacity: 1; transform: none; }
+  [data-s~="cfg"] #s2 .list { opacity: 0; }
+  #s2 .list { transition: opacity var(--t-state) var(--ease); }
+  [data-s~="c1"] #card1 .check, [data-s~="now"] #run-now .check { background: var(--blue); border-color: var(--blue); color: #fff; }
+  [data-s~="now"] #run-ask .check { background: transparent; }
+  .screen:not([data-s~="now"]) #run-ask .check { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* Scene 3: search action */
+  .search { background: #E4E4E9; border-radius: 11px; padding: 9px 12px; font-size: 14px; color: var(--gray); margin-bottom: 12px; display: flex; gap: 6px; }
+  .search span { color: var(--text); }
+  .search .ph { color: var(--gray); }
+  #s3 .typed, [data-s~="typed"] #s3 .ph { display: none; }
+  [data-s~="typed"] #s3 .typed { display: inline; }
+  [data-s~="typed"] #s3 .show { opacity: 1; transform: none; }
+  .gl { background: var(--ink); font-weight: 700; font-size: 13px; }
+
+  /* Scene 4: action fields */
+  .action { background: var(--card); border-radius: 15px; padding: 13px; font-size: 14px; }
+  .action h4 { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 10px; }
+  .field { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+  .slot { color: #B4B2AC; font-size: 13.5px; }
+  .chip { display: none; background: #E3EEF5; color: var(--blue); border-radius: 8px; padding: 3px 9px; font-size: 13px; font-weight: 600; }
+  [data-s~="t"] #f-title .chip, [data-s~="a"] #f-amount .chip { display: inline-block; animation: pop var(--t-state) var(--ease); }
+  [data-s~="t"] #f-title .slot, [data-s~="a"] #f-amount .slot { display: none; }
+  @keyframes pop { from { opacity: 0; transform: scale(.85); } }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #F2F2F7; border-radius: 22px 22px 0 0; padding: 10px 14px 18px; box-shadow: 0 -10px 30px rgba(0,0,0,.14); transform: translateY(105%); transition: transform var(--t-scene) var(--ease); }
+  [data-s~="vars"] .sheet { transform: none; }
+  .grab { width: 36px; height: 5px; border-radius: 3px; background: #C7C7CC; margin: 0 auto 10px; }
+
+  /* Scene 5: pay */
+  #s5 { background: #111; color: #fff; align-items: center; justify-content: center; text-align: center; padding-top: 30px; }
+  .paycard { width: 210px; height: 130px; border-radius: 15px; background: linear-gradient(135deg, #3d5a66, #26343b); padding: 14px; text-align: left; font-size: 12px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 16px 30px rgba(0,0,0,.4); }
+  .paystate { margin-top: 26px; font-size: 14px; color: #c9c9ce; height: 70px; }
+  .ring { width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid #6e6e73; margin: 0 auto 8px; display: grid; place-items: center; font-size: 22px; color: transparent; transition: all var(--t-state) var(--ease); }
+  [data-s~="paid"] .ring { border-color: #64a583; color: #64a583; transform: scale(1.08); }
+  .paystate .b, [data-s~="paid"] .paystate .a { display: none; }
+  [data-s~="paid"] .paystate .b { display: block; }
+  .banner { position: absolute; top: 40px; left: 10px; right: 10px; background: rgba(245,245,247,.96); color: var(--text); border-radius: 19px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; text-align: left; font-size: 13px; transform: translateY(-260%); transition: transform var(--t-scene) var(--ease); z-index: 20; }
+  [data-s~="notif"] .banner { transform: none; }
+
+  /* Scene 6: GastaLog */
+  #s6 { background: #FBFBFA; }
+  .total { background: #F1F0EC; border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+  .total small { font-size: 10.5px; letter-spacing: .08em; color: var(--gray); font-weight: 600; }
+  .total div { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-top: 2px; }
+  .mv { display: flex; align-items: center; gap: 10px; padding: 9px 2px; font-size: 14px; }
+  .mv .ic { width: 34px; height: 34px; border-radius: 9px; }
+  .mv small { display: block; color: var(--gray); font-size: 11.5px; }
+  .mv.new { max-height: 0; opacity: 0; padding-block: 0; overflow: hidden; transition: all 520ms var(--ease); border-radius: 10px; }
+  [data-s~="new"] .mv.new { max-height: 60px; opacity: 1; padding-block: 9px; background: #EDF3EC; padding-inline: 8px; margin-inline: -6px; }
+  .old { display: inline; } .upd { display: none; }
+  [data-s~="new"] .old { display: none; } [data-s~="new"] .upd { display: inline; }
+
+  /* Finger */
+  .finger { position: absolute; left: 0; top: 0; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: rgba(55,53,47,.22); border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 40; opacity: 0; pointer-events: none;
+    transition: transform var(--t-finger) var(--ease), opacity 200ms linear; }
+  .finger::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--blue); opacity: 0; }
+  .finger.press::after { animation: ripple 380ms ease-out; }
+  @keyframes ripple { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(1.7); } }
+
+  /* Side panel */
+  .panel { flex: 1; min-width: 260px; max-width: 380px; }
+  .steps { list-style: none; padding: 0; display: grid; gap: 6px; }
+  .steps button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 12px; width: 100%; padding: 11px 12px; border-radius: 12px; color: var(--gray); font-size: 14.5px; line-height: 1.4; transition: background var(--t-state) var(--ease), color var(--t-state) var(--ease); }
+  .steps button:hover { background: #EFEEEA; }
+  .steps button:focus-visible, .ctl button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .steps .n { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #E9E7E1; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  .steps .cur button { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(55,53,47,.08), 0 0 0 1px var(--line); }
+  .steps .cur .n { background: var(--ink); color: #fff; }
+  .steps .done .n { background: #DCE9E1; color: var(--green); }
+  .bar { height: 3px; border-radius: 2px; background: var(--line); margin: 16px 2px 12px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width 300ms linear; }
+  .ctl { display: flex; gap: 8px; }
+  .ctl button { font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 10px; padding: 9px 14px; transition: transform 100ms ease-out, background var(--t-state); }
+  .ctl button:active { transform: scale(.97); }
+  .ctl #play { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 110px; }
+  .tip { margin-top: 16px; font-size: 13px; color: var(--gray); line-height: 1.5; }
+
+  @media (max-width: 700px) {
+    body { padding: 18px 16px 40px; }
+    .top { margin-bottom: 16px; }
+    header { margin-bottom: 16px; }
+    header p { font-size: 14px; }
+    .stage { gap: 18px; }
+    .phone { zoom: .8; }
+    .panel { max-width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root { --t-scene: 1ms; --t-finger: 1ms; --t-state: 1ms; }
+    .finger { display: none; }
+    .mv.new { transition: none; }
+  }
+</style>
+</head>
+<body>
+<nav class="top">
+  <a href="../"><img src="../icon.png" alt="">GastaLog</a>
+  <span class="langs"><button type="button" data-lang="es">ES</button> <button type="button" data-lang="en">EN</button></span>
+</nav>
+<header>
+  <h1 data-en="Log your Apple Pay payments automatically">Registra tus pagos de Apple Pay automáticamente</h1>
+  <p data-en="You set it up once in the iPhone’s <b>Shortcuts</b> app and it takes about 2 minutes. After that, every payment is saved to GastaLog on its own.">Se configura una sola vez en la app <b>Atajos</b> del iPhone y toma unos 2 minutos. Después, cada pago se guarda solo en GastaLog.</p>
+</header>
+
+<div class="stage">
+  <div class="phone" aria-hidden="true">
+    <div class="screen" id="screen" data-s="">
+      <div class="island"></div>
+
+      <!-- 1 · Atajos -->
+      <section class="scene" id="s1">
+        <div id="pane-short" class="pane">
+          <div class="big">Atajos</div>
+          <div class="tiles">
+            <div class="tile" style="background:#6C8EAD">Modo trabajo</div>
+            <div class="tile" style="background:#8A7FA8">Camino a casa</div>
+            <div class="tile" style="background:#C2925B">Lista de súper</div>
+            <div class="tile" style="background:#6E9C86">Temporizador</div>
+          </div>
+        </div>
+        <div id="pane-auto" class="pane">
+          <div class="nav"><span></span><span class="plus" id="plus">+</span></div>
+          <div class="big">Automatización</div>
+          <div class="empty">Haz que tu iPhone reaccione<br>a lo que pasa en tu día.</div>
+        </div>
+        <div class="tabbar">
+          <div id="tab-short"><i>◧</i>Atajos</div>
+          <div id="tab-auto"><i>◷</i>Automatización</div>
+          <div><i>✦</i>Galería</div>
+        </div>
+      </section>
+
+      <!-- 2 · Transacción -->
+      <section class="scene" id="s2">
+        <div class="list">
+          <div class="nav"><span>Cancelar</span><b>Nueva automatización</b><span></span></div>
+          <div class="label">Elige cuándo se ejecuta</div>
+          <div class="group">
+            <div class="row"><span class="ic" style="background:#C2925B">◔</span><div class="grow">Hora del día</div></div>
+            <div class="row"><span class="ic" style="background:#6C8EAD">➤</span><div class="grow">Llegar</div></div>
+            <div class="row" id="trig-wallet"><span class="ic" style="background:#2F2E2B">▭</span><div class="grow">Transacción<small>Al tocar una tarjeta de Wallet</small></div></div>
+            <div class="row"><span class="ic" style="background:#6E9C86">✉</span><div class="grow">Mensaje</div></div>
+            <div class="row"><span class="ic" style="background:#8A7FA8">⌁</span><div class="grow">Wi‑Fi</div></div>
+          </div>
+        </div>
+        <div class="cfg">
+          <div class="nav"><span>Atrás</span><b>Transacción</b><span id="next2"><b style="color:var(--blue)">Siguiente</b></span></div>
+          <div class="label">Tarjetas</div>
+          <div class="group">
+            <div class="row" id="card1"><span class="ic" style="background:#3d5a66">▭</span><div class="grow">Tarjeta de crédito</div><span class="check">✓</span></div>
+            <div class="row"><span class="ic" style="background:#7a6f5d">▭</span><div class="grow">Tarjeta de débito</div><span class="check">✓</span></div>
+          </div>
+          <div class="label">Al ejecutarse</div>
+          <div class="group">
+            <div class="row" id="run-ask"><div class="grow">Ejecutar tras confirmar</div><span class="check">✓</span></div>
+            <div class="row" id="run-now"><div class="grow">Ejecutar inmediatamente</div><span class="check">✓</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 · Acción -->
+      <section class="scene" id="s3">
+        <div class="nav"><span>Atrás</span><b>Agregar acción</b><span></span></div>
+        <div style="height:10px"></div>
+        <div class="search" id="search">⌕ <span class="ph">Buscar acciones</span><span class="typed">GastaLog</span></div>
+        <div class="group show">
+          <div class="row" id="act-gl"><span class="ic gl">G</span><div class="grow">Registrar gasto<small>GastaLog</small></div></div>
+        </div>
+      </section>
+
+      <!-- 4 · Campos -->
+      <section class="scene" id="s4">
+        <div class="nav"><span>Atrás</span><b>Al pagar con Wallet</b><span id="done4"><b style="color:var(--blue)">Listo</b></span></div>
+        <div style="height:14px"></div>
+        <div class="action">
+          <h4><span class="ic gl">G</span>Registrar gasto</h4>
+          <div class="field" id="f-title"><span>Título</span><span><span class="slot">Elegir</span><span class="chip">Comercio</span></span></div>
+          <div class="field" id="f-amount"><span>Monto</span><span><span class="slot">Elegir</span><span class="chip">Monto</span></span></div>
+          <div class="field"><span>Categoría</span><span class="slot">Opcional</span></div>
+        </div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="label" style="margin-top:0">Variables de la transacción</div>
+          <div class="group">
+            <div class="row" id="v-merchant"><div class="grow">Comercio</div></div>
+            <div class="row" id="v-amount"><div class="grow">Monto</div></div>
+            <div class="row"><div class="grow">Tarjeta o pase</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 · Pago -->
+      <section class="scene" id="s5">
+        <div class="banner"><span class="ic gl">G</span><div><b>GastaLog</b><br>Gasto registrado: Cafetería · $85.00</div></div>
+        <div class="paycard"><span>Tarjeta de crédito</span><span style="letter-spacing:.12em">•••• 4821</span></div>
+        <div class="paystate">
+          <div class="ring">✓</div>
+          <div class="a">Acerca el iPhone al lector</div>
+          <div class="b">Listo · $85.00</div>
+        </div>
+      </section>
+
+      <!-- 6 · GastaLog -->
+      <section class="scene" id="s6">
+        <div class="big" style="margin-top:2px">Gastos</div>
+        <div class="total"><small>ESTE MES</small><div><span class="old">$1,240.00</span><span class="upd">$1,325.00</span></div></div>
+        <div class="label" style="margin:0 2px 4px">Hoy</div>
+        <div class="mv new"><span class="ic" style="background:#F1E3D3;color:#D9730D">☕</span><div class="grow" style="flex:1">Cafetería<small>Apple Pay · ahora</small></div><b>$85.00</b></div>
+        <div class="mv"><span class="ic" style="background:#E3EBE5;color:#448361">🛒</span><div style="flex:1">Súper<small>Tarjeta de débito</small></div><b>$640.00</b></div>
+        <div class="mv"><span class="ic" style="background:#ECE6DF;color:#8a6b4f">🚗</span><div style="flex:1">Gasolina<small>Tarjeta de crédito</small></div><b>$600.00</b></div>
+      </section>
+
+      <div class="finger" id="finger"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <ol class="steps" id="steps">
+      <li><button type="button"><span class="n">1</span><span data-en="Open <b>Shortcuts</b>, go to <b>Automation</b> and tap <b>+</b>.">Abre <b>Atajos</b>, entra a <b>Automatización</b> y toca <b>+</b>.</span></button></li>
+      <li><button type="button"><span class="n">2</span><span data-en="Choose <b>Transaction</b> (Wallet), select your cards and <b>Run Immediately</b>.">Elige <b>Transacción</b> (Wallet), marca tus tarjetas y <b>Ejecutar inmediatamente</b>.</span></button></li>
+      <li><button type="button"><span class="n">3</span><span data-en="Search “GastaLog” and add the <b>Log Expense</b> action.">Busca “GastaLog” y agrega la acción <b>Registrar gasto</b>.</span></button></li>
+      <li><button type="button"><span class="n">4</span><span data-en="For <b>Title</b> choose <b>Merchant</b> and for <b>Amount</b> choose <b>Amount</b>.">En <b>Título</b> elige <b>Comercio</b> y en <b>Monto</b> elige <b>Monto</b>.</span></button></li>
+      <li><button type="button"><span class="n">5</span><span data-en="Done: pay with Apple Pay and the expense shows up in GastaLog on its own.">Listo: paga con Apple Pay y el gasto aparece solo en GastaLog.</span></button></li>
+    </ol>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="ctl">
+      <button type="button" id="play" aria-live="polite">Pausar</button>
+      <button type="button" id="prev" aria-label="Paso anterior" data-en-label="Previous step">←</button>
+      <button type="button" id="next" aria-label="Paso siguiente" data-en-label="Next step">→</button>
+    </div>
+    <p class="tip" data-en="The screens are an illustration: on your iPhone the names may vary a little depending on your iOS version. Tap any step to replay it.">Las pantallas son una ilustración: en tu iPhone los nombres pueden variar un poco según tu versión de iOS. Toca cualquier paso para repetirlo.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Each frame: step (0-based), scene id, state tokens, optional tap target, how long it stays.
+  const frames = [
+    { step: 0, scene: 's1', s: '',            tap: '#tab-auto',    ms: 1700 },
+    { step: 0, scene: 's1', s: 'auto',        tap: '#plus',        ms: 1900 },
+    { step: 1, scene: 's2', s: '',            tap: '#trig-wallet', ms: 2000 },
+    { step: 1, scene: 's2', s: 'cfg',         tap: '#card1 .check',ms: 1500 },
+    { step: 1, scene: 's2', s: 'cfg c1',      tap: '#run-now .check', ms: 1500 },
+    { step: 1, scene: 's2', s: 'cfg c1 now',  tap: '#next2',       ms: 1600 },
+    { step: 2, scene: 's3', s: '',            tap: '#search',      ms: 1400 },
+    { step: 2, scene: 's3', s: 'typed',       tap: '#act-gl',      ms: 2000 },
+    { step: 3, scene: 's4', s: '',            tap: '#f-title .slot', ms: 1500 },
+    { step: 3, scene: 's4', s: 'vars',        tap: '#v-merchant',  ms: 1500 },
+    { step: 3, scene: 's4', s: 't',           tap: '#f-amount .slot', ms: 1500 },
+    { step: 3, scene: 's4', s: 't vars',      tap: '#v-amount',    ms: 1500 },
+    { step: 3, scene: 's4', s: 't a',         tap: '#done4',       ms: 1700 },
+    { step: 4, scene: 's5', s: '',            ms: 1700 },
+    { step: 4, scene: 's5', s: 'paid',        ms: 1300 },
+    { step: 4, scene: 's5', s: 'paid notif',  ms: 2200 },
+    { step: 4, scene: 's6', s: '',            ms: 700 },
+    { step: 4, scene: 's6', s: 'new',         ms: 3200 },
+  ];
+  const $ = (q) => document.querySelector(q);
+  const screen = $('#screen'), finger = $('#finger'), bar = $('#bar'), playBtn = $('#play');
+  const scenes = [...document.querySelectorAll('.scene')];
+  const stepEls = [...document.querySelectorAll('#steps li')];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const css = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+  let i = 0, playing = !reduced, timers = [];
+
+  // Language: ?lang=, else the choice saved on the GastaLog site, else the browser's. Spanish is the source.
+  const EN = {
+    'Atajos': 'Shortcuts', 'Modo trabajo': 'Work mode', 'Camino a casa': 'Heading home', 'Lista de súper': 'Grocery list',
+    'Temporizador': 'Timer', 'Automatización': 'Automation', 'Galería': 'Gallery',
+    'Haz que tu iPhone reaccione': 'Make your iPhone react', 'a lo que pasa en tu día.': 'to what happens in your day.',
+    'Cancelar': 'Cancel', 'Nueva automatización': 'New Automation', 'Elige cuándo se ejecuta': 'Choose when it runs',
+    'Hora del día': 'Time of Day', 'Llegar': 'Arrive', 'Transacción': 'Transaction',
+    'Al tocar una tarjeta de Wallet': 'When I tap a Wallet card', 'Mensaje': 'Message', 'Atrás': 'Back', 'Siguiente': 'Next',
+    'Tarjetas': 'Cards', 'Tarjeta de crédito': 'Credit card', 'Tarjeta de débito': 'Debit card', 'Al ejecutarse': 'When it runs',
+    'Ejecutar tras confirmar': 'Run After Confirmation', 'Ejecutar inmediatamente': 'Run Immediately',
+    'Agregar acción': 'Add Action', 'Buscar acciones': 'Search actions', 'Registrar gasto': 'Log Expense',
+    'Al pagar con Wallet': 'When I pay with Wallet', 'Listo': 'Done', 'Título': 'Title', 'Elegir': 'Choose',
+    'Comercio': 'Merchant', 'Monto': 'Amount', 'Categoría': 'Category', 'Opcional': 'Optional',
+    'Variables de la transacción': 'Transaction variables', 'Tarjeta o pase': 'Card or Pass',
+    'Gasto registrado: Cafetería · $85.00': 'Expense logged: Coffee shop · $85.00',
+    'Acerca el iPhone al lector': 'Hold near reader', 'Listo · $85.00': 'Done · $85.00', 'Gastos': 'Expenses',
+    'ESTE MES': 'THIS MONTH', 'Hoy': 'Today', 'Cafetería': 'Coffee shop', 'Apple Pay · ahora': 'Apple Pay · now',
+    'Súper': 'Groceries', 'Gasolina': 'Gas',
+  };
+  const UI = {
+    es: { play: 'Reproducir', pause: 'Pausar', title: 'GastaLog · Registra tus pagos de Apple Pay automáticamente' },
+    en: { play: 'Play', pause: 'Pause', title: 'GastaLog · Log your Apple Pay payments automatically' },
+  };
+  let lang = 'es';
+  const texts = [];
+  for (let w = document.createTreeWalker($('.phone'), NodeFilter.SHOW_TEXT), n; (n = w.nextNode());) {
+    if (n.nodeValue.trim()) texts.push([n, n.nodeValue]);
+  }
+  const blocks = [...document.querySelectorAll('[data-en]')].map((el) => [el, el.innerHTML]);
+  const labels = [...document.querySelectorAll('[data-en-label]')].map((el) => [el, el.getAttribute('aria-label')]);
+  const playLabel = () => { playBtn.textContent = UI[lang][playing ? 'pause' : 'play']; };
+  function setLang(l) {
+    lang = l === 'en' ? 'en' : 'es';
+    document.documentElement.lang = lang;
+    document.title = UI[lang].title;
+    texts.forEach(([n, es]) => { const k = es.trim(); n.nodeValue = lang === 'en' && EN[k] ? es.replace(k, EN[k]) : es; });
+    blocks.forEach(([el, es]) => { el.innerHTML = lang === 'en' ? el.dataset.en : es; });
+    labels.forEach(([el, es]) => el.setAttribute('aria-label', lang === 'en' ? el.dataset.enLabel : es));
+    document.querySelectorAll('.langs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    playLabel();
+  }
+  document.querySelectorAll('.langs button').forEach((b) => b.addEventListener('click', () => {
+    setLang(b.dataset.lang);
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+  }));
+
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+  function show(index) {
+    clear();
+    i = (index + frames.length) % frames.length;
+    const f = frames[i];
+    const order = scenes.findIndex((s) => s.id === f.scene);
+    scenes.forEach((s, n) => { s.classList.toggle('on', n === order); s.classList.toggle('past', n < order); });
+    screen.dataset.s = f.s;
+    stepEls.forEach((li, n) => { li.classList.toggle('cur', n === f.step); li.classList.toggle('done', n < f.step); });
+    bar.style.width = ((i + 1) / frames.length * 100) + '%';
+
+    finger.classList.remove('press');
+    if (f.tap && playing) {
+      // Wait for the scene to settle so the target is measured where it will rest.
+      later(() => {
+        const t = document.querySelector(f.tap).getBoundingClientRect(), b = screen.getBoundingClientRect();
+        const k = b.width / screen.offsetWidth || 1; // the phone is zoomed out on small screens
+        finger.style.transform = `translate(${(t.left - b.left + t.width / 2) / k}px, ${(t.top - b.top + t.height / 2) / k}px)`;
+        finger.style.opacity = 1;
+      }, css('--t-scene') + 80);
+      later(() => finger.classList.add('press'), f.ms - 380);
+    } else {
+      finger.style.opacity = 0;
+    }
+    if (playing) later(() => show(i + 1), f.ms + (i === frames.length - 1 ? 1200 : 0));
+  }
+
+  function setPlaying(on) {
+    playing = on;
+    playLabel();
+    show(i);
+  }
+  const firstOf = (step) => frames.findIndex((f) => f.step === step);
+  /** Paused, a step shows its end result; playing, it starts from its first frame. */
+  const lastOf = (step) => frames.map((f) => f.step).lastIndexOf(step);
+  const goStep = (step) => show(playing ? firstOf(step) : lastOf(step));
+
+  playBtn.addEventListener('click', () => setPlaying(!playing));
+  $('#prev').addEventListener('click', () => goStep((frames[i].step + 4) % 5));
+  $('#next').addEventListener('click', () => goStep((frames[i].step + 1) % 5));
+  stepEls.forEach((li, n) => li.querySelector('button').addEventListener('click', () => goStep(n)));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); else show(i); });
+
+  let saved = null;
+  try { saved = localStorage.getItem('lang'); } catch (e) {}
+  setLang(new URLSearchParams(location.search).get('lang') || saved || ((navigator.language || 'es').toLowerCase().startsWith('es') ? 'es' : 'en'));
+  show(playing ? 0 : lastOf(0));
+})();
+</script>
+</body>
+</html>
